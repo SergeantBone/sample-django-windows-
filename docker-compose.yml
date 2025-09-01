@@ -1,0 +1,61 @@
+version: "3.9"
+
+services:
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"
+  book_service:
+    build:
+      context: ./book_service
+    container_name: book_service
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./book_service/books:/app/books
+      - ./tmp:/tmp 
+    environment:
+      - DJANGO_URL=http://host.docker.internal:8000/api/books/
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    depends_on:
+      - redis
+
+  authors_service:
+    build:
+      context: ./authors_service
+    container_name: authors_service
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./authors_service/authors:/app/authors
+    environment:
+      - DJANGO_URL=http://host.docker.internal:8000/api/authors/
+
+  celery_worker:
+    build:
+      context: .
+      dockerfile: celery_worker/Dockerfile
+    container_name: celery_worker
+    volumes:
+      - ./book_service:/app/book_service
+      - ./celery_worker:/app/celery_worker
+      - ./tmp:/tmp 
+    depends_on:
+      - redis
+      - book_service
+
+  nginx:
+    build:
+      context: ./nginx
+    container_name: nginx
+    ports:
+      - "80:80"
+    depends_on:
+      - book_service
+      - authors_service
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+volumes:
+  tmp:
